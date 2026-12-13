@@ -122,6 +122,57 @@ function freshProgress(n, order) {
   return { order: order || [...Array(n).keys()], answers: {}, pos: 0, finished: false, updated: Date.now(), attempts: [] };
 }
 
+/* ============================== AI prompt ============================== */
+const AI_PROMPT = `You are an expert teacher writing a multiple-choice practice quiz. Follow these formatting rules exactly, because your reply will be imported by a program.
+
+FORMAT
+- First line: # followed by a short quiz title.
+- Then each question as its own block, with ONE blank line between blocks.
+- Each block is laid out exactly like this:
+
+1. Question text goes here?
+A) First option
+B) Second option
+C) Third option
+D) Fourth option
+Answer: B
+Explanation: One or two sentences on why B is right and why the most tempting wrong option is wrong.
+
+RULES
+- Number the questions 1, 2, 3 and so on.
+- Give every question exactly 4 options, labelled A) to D), each on its own line.
+- Exactly one option is correct. The Answer line contains only that letter.
+- Spread the correct letters evenly across A, B, C and D. Don't favour one letter.
+- Make the wrong options plausible: use common mistakes and misconceptions, not obviously silly answers.
+- Keep the options similar in length and style, so the right one doesn't stand out.
+- Avoid "All of the above", "None of the above" and trick wording.
+- Mix question types: recall facts, understand concepts, apply ideas to short scenarios, and spot errors.
+- Order the questions from easier to harder.
+- Don't put a question or option over several lines.
+- Output only the quiz: no introduction, no closing remarks, no markdown bold, no code blocks.
+
+MY QUIZ
+Topic: [WRITE YOUR TOPIC HERE, e.g. "Year 10 biology: cell structure and transport"]
+Number of questions: [e.g. 20]
+Difficulty: [beginner / intermediate / advanced]
+Extra notes (optional): [e.g. focus on chapter 3, include calculations, exam board, use these notes: ...]`;
+
+async function copyPrompt() {
+  const btn = document.getElementById('copyPromptBtn');
+  try {
+    await navigator.clipboard.writeText(AI_PROMPT);
+  } catch (e) {
+    // Fallback: select the text so the user can copy it themselves.
+    const r = document.createRange(); r.selectNodeContents(document.getElementById('aiPrompt'));
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+    toast('Press Ctrl+C to copy the selected prompt.');
+    return;
+  }
+  btn.innerHTML = `${I.check} Copied`;
+  toast('Prompt copied. Paste it into your AI chat.');
+  setTimeout(() => { btn.innerHTML = `${I.paste} Copy prompt`; }, 2000);
+}
+
 /* ============================== Library ============================== */
 const app = document.getElementById('app');
 let activeId = null;
@@ -192,6 +243,15 @@ Plain text, JSON or CSV all work."></textarea>
         <strong>No quizzes yet</strong>
         Upload or paste some questions above, or <a href="#" onclick="loadSample();return false">try a sample quiz</a>.
       </div>`}
+
+    <div class="sec"><h2>Make a quiz with AI</h2></div>
+    <div class="card aiprompt">
+      <p>Copy this prompt into ChatGPT, Claude, Gemini or any other AI chat. Replace the placeholders at the bottom with your topic, then paste the reply into the <a href="#" onclick="switchTab('paste');window.scrollTo({top:0,behavior:'smooth'});return false">Paste text</a> box.</p>
+      <div class="prompt-wrap">
+        <pre class="prompt" id="aiPrompt">${esc(AI_PROMPT).replace(/\[[^\]]+\]/g, m => `<mark>${m}</mark>`)}</pre>
+        <button class="btn sm copy" id="copyPromptBtn" onclick="copyPrompt()">${I.paste} Copy prompt</button>
+      </div>
+    </div>
 
     <div class="sec"><h2>File formats</h2></div>
     <div class="card formats">

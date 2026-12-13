@@ -76,10 +76,20 @@ function parseText(text) {
   const newQ = () => { flush(); cur = { q: '', options: [], markedIdx: -1, ansRaw: null, explanation: '', line: 0 }; };
 
   lines.forEach((raw, ln) => {
-    const line = raw.trimEnd();
-    if (!line.trim()) { if (cur && cur.options.length) flush(); return; }
+    // Tolerate markdown that AI chats tend to add: **bold**, ## subheadings, --- rules.
+    const line = raw.trimEnd()
+      .replace(/\*\*(.+?)\*\*/g, '$1')
+      .replace(/__(.+?)__/g, '$1')
+      .replace(/^\s*#{2,6}\s+/, '');
+    const isBreak = !line.trim() || /^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line);
+    if (isBreak) {
+      if (cur && cur.options.length) flush();
+      else if (cur) cur.brk = true; // text with no options yet: drop it if more plain text follows
+      return;
+    }
     const t = line.match(RE_TITLE);
-    if (t && !cur && out.length === 0 && !title) { title = t[1].trim(); return; }
+    // A "# Title" before any options counts as the title; chatter above it is dropped.
+    if (t && out.length === 0 && !title && (!cur || !cur.options.length)) { title = t[1].trim(); cur = null; return; }
 
     let m;
     if (cur && (m = line.match(RE_ANSWER))) { cur.ansRaw = m[2].trim(); return; }
@@ -91,6 +101,7 @@ function parseText(text) {
     const isOpt = cur && cur.q && (optM || bulM);
 
     if (!isOpt) {
+      if (cur && cur.brk && !cur.options.length) cur = null; // discard stray intro text
       if (!cur || cur.options.length || cur.ansRaw) newQ();
       const qText = line.replace(RE_QSTART, '').trim();
       cur.q = cur.q ? cur.q + '\n' + qText : qText;
@@ -109,13 +120,15 @@ function parseText(text) {
   const errors = [];
   const questions = [];
   out.forEach((c, n) => {
+    // Text-only blocks at the very start or end are AI chatter ("Here's your quiz!"), not questions.
+    if (!c.options.length && (n === 0 || n === out.length - 1)) return;
     if (c.options.length < 2) { errors.push(`Line ${c.line}: "${c.q.slice(0, 40)}" has fewer than 2 options.`); return; }
     let answer = c.markedIdx;
     if (c.ansRaw !== null) answer = resolveAnswer(c.ansRaw, c.options, true);
     if (answer < 0) { errors.push(`Line ${c.line}: "${c.q.slice(0, 40)}" has no recognisable answer.`); return; }
     questions.push({ q: c.q, options: c.options, answer, explanation: c.explanation });
   });
-  if (!questions.length) throw new Error('No valid questions found.\n' + errors.slice(0, 5).join('\n'));
+  if (!questions.length) throw new Error('No valid questions found.\n' + (errors.length ? errors.slice(0, 5).join('\n') : 'Each question needs options on their own lines (A) …, B) …) and an Answer: line.'));
   return { title, questions, warnings: errors };
 }
 
@@ -175,7 +188,8 @@ function looksLikeCSV(text) {
 
 function parseFile(name, text) {
   const ext = (name.split('.').pop() || '').toLowerCase();
-  const trimmed = text.replace(/^\uFEFF/, '').trim();
+  // Drop ``` code fences (AI replies often wrap output in them).
+  const trimmed = text.replace(/^\uFEFF/, '').replace(/^\s*```[\w-]*\s*$/gm, '').trim();
   if (!trimmed) throw new Error('The file is empty.');
   if (ext === 'json' || /^[\[{]/.test(trimmed)) return parseJSON(trimmed);
   if (ext === 'csv' || (ext !== 'txt' && looksLikeCSV(trimmed))) return parseCSV(trimmed);
