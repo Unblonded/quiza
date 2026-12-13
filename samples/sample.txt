@@ -1,0 +1,22 @@
+# History Basics (TXT)
+
+1. In which year did World War II end?
+A) 1943
+B) 1945
+C) 1947
+D) 1950
+Answer: B
+Explanation: It ended in 1945 with the surrender of Japan.
+
+2. Who was the first President of the United States?
+A) Abraham Lincoln
+*B) George Washington
+C) Thomas Jefferson
+D) John Adams
+
+Q: The Great Wall is located in which country?
+A. India
+B. Japan
+C. China
+D. Mongolia
+Answer: China

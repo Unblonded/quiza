@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quiza: MCQ practice</title>
+<meta name="description" content="Upload or paste your own multiple-choice questions and practise them. Progress is saved in your browser.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%234b3fd6'/><text x='16' y='23' font-family='Georgia' font-size='20' font-weight='700' fill='white' text-anchor='middle'>q</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand" onclick="showLibrary()">quiza<i>.</i></div>
+  <span class="spacer"></span>
+  <span class="pill" id="hdrStats">Saved in this browser</span>
+</header>
+<main id="app"></main>
+<div id="toast" class="toast"></div>
+<input type="file" id="fileInput" accept=".json,.txt,.csv,.md,text/plain,application/json,text/csv" multiple hidden>
+<script src="parse.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+{
+  "title": "Science Basics (JSON)",
+  "questions": [
+    { "question": "What is H2O commonly called?", "options": ["Salt", "Water", "Hydrogen peroxide", "Oxygen"], "answer": 1, "explanation": "Two hydrogen atoms bonded to one oxygen atom." },
+    { "question": "What force keeps us on the ground?", "options": ["Magnetism", "Friction", "Gravity", "Inertia"], "answer": "C" },
+    { "question": "How many bones are in the adult human body?", "options": ["186", "206", "226", "256"], "answer": "206" }
+  ]
+}
