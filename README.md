@@ -33,10 +33,35 @@ Explanation: Optional.
 
 **CSV:** `question,a,b,c,d,answer[,explanation]`, with an optional header row.
 
-## Run locally
+## Two ways to run it
 
-It's static: open `index.html`, or serve the folder:
+**Local-only (static).** The `public/` folder is a complete static site. Everything is saved in the browser's localStorage. This is what runs on GitHub Pages (deployed by `.github/workflows/pages.yml`).
+
+**With optional accounts (Node + Express).** The server hosts the same site plus a small API. Anyone can keep using it without an account. Signing up with an email and password syncs their quizzes and progress to the server, so they follow them between devices.
 
 ```
-python -m http.server 5173
+npm install
+npm start          # http://localhost:3000
+npm run dev        # same, restarts on file changes
 ```
+
+Requires Node 22.13 or newer (it uses the built-in `node:sqlite`, so Express is the only dependency). Settings are environment variables, listed in `.env.example`: `PORT`, `DATA_DIR` (where `quiza.db` is stored), `NODE_ENV=production` (secure cookies over HTTPS) and `TRUST_PROXY`.
+
+### How accounts work
+
+- Passwords are hashed with scrypt and a per-user salt. Sessions are random tokens in an httpOnly, SameSite=Lax cookie, and only a SHA-256 hash of each token is stored. Sessions last 30 days.
+- Sign-up and login are rate-limited per IP. The API accepts only JSON bodies, which blocks cross-site form posts.
+- Each user's library is a single JSON document with a version number. Clients send the version they last saw; if another device saved first, the server returns 409 with its copy. The client merges the two (quizzes from both sides, deletions win, the most recently updated progress wins) and retries.
+- On first sign-in, quizzes already saved in that browser can be copied into the account.
+
+### API
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| GET | `/api/health` | | `{ ok, accounts }`. The client uses this to decide whether to show sign-in. |
+| GET | `/api/me` | | `{ user }` or `{ user: null }` |
+| POST | `/api/auth/register` | `{ email, password }` | Password must be at least 8 characters. |
+| POST | `/api/auth/login` | `{ email, password }` | |
+| POST | `/api/auth/logout` | `{}` | |
+| GET | `/api/data` | | `{ data, version }` |
+| PUT | `/api/data` | `{ data, baseVersion }` | Returns 409 with the server copy if `baseVersion` is stale. |

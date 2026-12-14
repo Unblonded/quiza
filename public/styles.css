@@ -290,3 +290,40 @@ pre { background: var(--paper); border: 1px solid var(--line); border-radius: 10
   .result-hero { gap: 20px; }
   .opt { padding: 12px 13px; }
 }
+
+/* ---------- Account ---------- */
+.acct { display: flex; align-items: center; gap: 10px; }
+.acct:empty { display: none; }
+.sync { font-size: 12.5px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+.sync::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--good); }
+.sync.pending::before, .sync.syncing::before { background: var(--accent); animation: pulse 1s ease-in-out infinite; }
+.sync.offline::before { background: var(--muted); }
+.sync.error { color: var(--bad); }
+.sync.error::before { background: var(--bad); }
+@keyframes pulse { 50% { opacity: .3; } }
+.menu-wrap { position: relative; }
+.avatar {
+  width: 34px; height: 34px; border-radius: 50%; border: 0; cursor: pointer;
+  background: var(--accent); color: var(--accent-ink); font: 600 14px var(--sans);
+}
+.menu {
+  position: absolute; right: 0; top: calc(100% + 8px); min-width: 220px; z-index: 20;
+  background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-lg); padding: 6px;
+}
+.menu-head { padding: 8px 10px 10px; border-bottom: 1px solid var(--line); margin-bottom: 4px; font-size: 13px; display: grid; gap: 2px; word-break: break-all; }
+.menu button { display: block; width: 100%; text-align: left; font: 14px var(--sans); color: var(--ink); background: none; border: 0; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+.menu button:hover { background: var(--paper); }
+
+dialog.auth { width: min(400px, calc(100vw - 32px)); padding: 28px; color: var(--ink); border: 1px solid var(--line); }
+dialog.auth::backdrop { background: rgba(20, 19, 16, .45); backdrop-filter: blur(3px); }
+dialog.auth h2 { font-family: var(--serif); font-weight: 500; font-size: 26px; letter-spacing: -.02em; margin: 0 0 6px; }
+dialog.auth p { margin: 0 0 18px; font-size: 14.5px; }
+dialog.auth .close { position: absolute; top: 14px; right: 14px; }
+dialog.auth label { display: grid; gap: 6px; font-size: 13.5px; font-weight: 500; margin-bottom: 14px; }
+dialog.auth input {
+  font: 15px var(--sans); color: var(--ink); background: var(--paper);
+  border: 1px solid var(--line); border-radius: 10px; padding: 11px 13px; outline: none;
+}
+dialog.auth input:focus { border-color: var(--accent); }
+.auth-err { background: var(--bad-soft); color: var(--bad); font-size: 14px; padding: 10px 12px; border-radius: 10px; margin-bottom: 14px; }
+dialog.auth .switch-mode { text-align: center; margin: 16px 0 0; font-size: 14px; color: var(--muted); }

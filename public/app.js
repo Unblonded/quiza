@@ -1,18 +1,29 @@
 /* Quiza app: storage, views and interaction. Parsers live in parse.js. */
 
 /* ============================== Storage ============================== */
-const STORE_KEY = 'quiza.v1';
-let store = loadStore();
+// Guests use GUEST_KEY. A signed-in account gets its own cached copy (see account.js),
+// so signing out never mixes one person's quizzes with another's.
+const GUEST_KEY = 'quiza.v1';
+function safeJSON(s) { try { return JSON.parse(s); } catch (e) { return null; } }
+function emptyStore() { return { quizzes: {}, progress: {}, deleted: {} }; }
+const cachedAccount = safeJSON(localStorage.getItem('quiza.account'));
+let storeKey = cachedAccount ? 'quiza.u.' + cachedAccount.id : GUEST_KEY;
+let store = loadStore(storeKey);
 let settings = Object.assign({ instant: true }, safeJSON(localStorage.getItem('quiza.settings')));
 
-function safeJSON(s) { try { return JSON.parse(s); } catch (e) { return null; } }
-function loadStore() {
-  const s = safeJSON(localStorage.getItem(STORE_KEY));
-  return s && s.quizzes && s.progress ? s : { quizzes: {}, progress: {} };
+function loadStore(key) {
+  const s = safeJSON(localStorage.getItem(key));
+  if (!s || !s.quizzes || !s.progress) return emptyStore();
+  s.deleted = s.deleted || {};
+  return s;
+}
+function writeStore() {
+  try { localStorage.setItem(storeKey, JSON.stringify(store)); }
+  catch (e) { toast('Could not save progress (storage may be full): ' + e.message, true); }
 }
 function save() {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); }
-  catch (e) { toast('Could not save progress (storage may be full): ' + e.message, true); }
+  writeStore();
+  if (typeof onStoreSaved === 'function') onStoreSaved(); // account sync, if signed in
 }
 const saveSettings = () => localStorage.setItem('quiza.settings', JSON.stringify(settings));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -191,7 +202,7 @@ function headerStats() {
   const n = Object.keys(store.quizzes).length;
   let ans = 0;
   for (const id in store.quizzes) ans += stats(id).answered;
-  document.getElementById('hdrStats').textContent = n ? `${n} quiz${n === 1 ? '' : 'zes'} · ${ans} answered` : 'Saved in this browser';
+  document.getElementById('hdrStats').textContent = n ? `${n} quiz${n === 1 ? '' : 'zes'} · ${ans} answered` : 'No quizzes yet';
 }
 
 function showLibrary(tab) {
@@ -202,7 +213,7 @@ function showLibrary(tab) {
   app.innerHTML = `
     <section class="hero">
       <h1>Practise anything,<br><em>one question</em> at a time.</h1>
-      <p>Bring your own multiple-choice questions as a file or pasted text. Your answers and scores are saved in this browser, so you can stop and pick up later.</p>
+      <p>Bring your own multiple-choice questions as a file or pasted text. Your answers and scores save as you go, so you can stop and pick up later.</p>
     </section>
 
     <div class="card import">
@@ -303,7 +314,7 @@ Which ocean is the largest?,Atlantic,Pacific,Indian,,B,</pre>
     </div>
 
     <div class="row footer">
-      <span>Everything stays in this browser. Nothing is uploaded anywhere.</span><span class="spacer"></span>
+      <span>${typeof account !== 'undefined' && account ? `Synced to your account (${esc(account.email)}).` : 'Everything stays in this browser.'}</span><span class="spacer"></span>
       <button class="btn ghost sm" onclick="exportData()">Back up progress</button>
       <button class="btn ghost sm" onclick="document.getElementById('restoreInput').click()">Restore backup</button>
       <input type="file" id="restoreInput" accept=".json" hidden onchange="restoreData(this.files[0]); this.value=''">
@@ -353,7 +364,9 @@ function quizCard(id) {
 
 function deleteQuiz(id) {
   if (!confirm(`Delete "${store.quizzes[id].title}" and its progress?`)) return;
-  delete store.quizzes[id]; delete store.progress[id]; save(); showLibrary();
+  delete store.quizzes[id]; delete store.progress[id];
+  store.deleted[id] = Date.now(); // tombstone so a sync doesn't bring it back
+  save(); showLibrary();
 }
 
 function restartQuiz(id, shuffle, onlyWrong) {
@@ -552,6 +565,7 @@ async function restoreData(file) {
     if (!confirm('Merge this backup into your library? Quizzes with the same ID will be overwritten.')) return;
     Object.assign(store.quizzes, data.quizzes);
     Object.assign(store.progress, data.progress);
+    for (const id in data.quizzes) delete store.deleted[id];
     save(); showLibrary(); toast('Backup restored.');
   } catch (e) { toast('Restore failed: ' + e.message, true); }
 }
@@ -605,5 +619,11 @@ document.addEventListener('paste', e => {
   e.preventDefault();
   if (importPastedText(text)) toast('Imported from clipboard.');
 });
+
+// Re-draw whatever screen is showing (used after a sync brings in changes).
+function rerender() {
+  if (activeId && store.quizzes[activeId]) store.progress[activeId].finished ? renderResults() : renderQuestion();
+  else showLibrary();
+}
 
 showLibrary();
