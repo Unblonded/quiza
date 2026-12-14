@@ -41,6 +41,8 @@ const I = {
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>',
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
   x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+  share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>',
+  pencil: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.8 2.8 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>',
   flag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22V4m0 0h13l-2 4 2 4H4"/></svg>',
 };
 
@@ -356,10 +358,38 @@ function quizCard(id) {
     <div class="foot">
       <button class="btn primary sm" onclick="openQuiz('${id}')">${p.finished ? 'See results' : s.answered ? 'Resume' : 'Start'}</button>
       <span class="spacer"></span>
+      <button class="btn ghost sm icon" title="Rename" onclick="renameQuiz('${id}')">${I.pencil}</button>
+      <button class="btn ghost sm icon" title="Share" onclick="shareQuiz('${id}')">${I.share}</button>
       <button class="btn ghost sm icon" title="Restart" onclick="restartQuiz('${id}', false)">${I.restart}</button>
       <button class="btn ghost sm icon danger" title="Delete" onclick="deleteQuiz('${id}')">${I.trash}</button>
     </div>
   </div>`;
+}
+
+function renameQuiz(id) {
+  const quiz = store.quizzes[id];
+  modal(`<h2>Rename quiz</h2>
+    <form onsubmit="event.preventDefault(); saveRename('${id}')">
+      <label>Name<input id="renameInput" maxlength="200" required value="${esc(quiz.title)}"></label>
+      <div class="row"><span class="spacer"></span>
+        <button type="button" class="btn ghost" onclick="this.closest('dialog').close()">Cancel</button>
+        <button class="btn accent">Save</button>
+      </div>
+    </form>`);
+  const input = document.getElementById('renameInput');
+  input.focus(); input.select();
+}
+
+function saveRename(id) {
+  const title = document.getElementById('renameInput').value.trim().slice(0, 200);
+  if (!title) return;
+  const quiz = store.quizzes[id];
+  document.getElementById('modalDlg').close();
+  if (!quiz || title === quiz.title) return;
+  quiz.title = title;
+  quiz.updated = Date.now(); // newest name wins when syncing between devices
+  save();
+  rerender();
 }
 
 function deleteQuiz(id) {
@@ -401,7 +431,7 @@ function renderQuestion() {
   app.innerHTML = `
     <div class="qbar">
       <button class="btn ghost sm" onclick="showLibrary()">${I.back} Library</button>
-      <span class="title">${esc(quiz.title)}</span>
+      <button class="title rename" title="Rename" onclick="renameQuiz(activeId)">${esc(quiz.title)} ${I.pencil}</button>
       <span class="spacer"></span>
       <label class="switch"><input type="checkbox" ${settings.instant ? 'checked' : ''} onchange="settings.instant=this.checked;saveSettings();renderQuestion()"><span class="tr"></span>Instant feedback</label>
       <button class="btn ghost sm icon" title="Shuffle & restart" onclick="if(confirm('Shuffle the questions and start over? Current answers will be cleared.')) restartQuiz(activeId, true)">${I.shuffle}</button>
@@ -502,7 +532,7 @@ function renderResults() {
   app.innerHTML = `
     <div class="qbar">
       <button class="btn ghost sm" onclick="showLibrary()">${I.back} Library</button>
-      <span class="title">${esc(quiz.title)}</span>
+      <button class="title rename" title="Rename" onclick="renameQuiz(activeId)">${esc(quiz.title)} ${I.pencil}</button>
     </div>
 
     <div class="card result-hero">
@@ -520,6 +550,7 @@ function renderResults() {
           <button class="btn primary" onclick="restartQuiz(activeId, false)">${I.restart} Retake</button>
           <button class="btn" onclick="restartQuiz(activeId, true)">${I.shuffle} Shuffled</button>
           ${wrong ? `<button class="btn accent" onclick="restartQuiz(activeId, true, true)">Practice ${wrong} missed</button>` : ''}
+          <button class="btn ghost" onclick="shareQuiz(activeId)">${I.share} Share</button>
         </div>
       </div>
     </div>
@@ -622,6 +653,7 @@ document.addEventListener('paste', e => {
 
 // Re-draw whatever screen is showing (used after a sync brings in changes).
 function rerender() {
+  if (typeof pendingShare !== 'undefined' && pendingShare) return renderSharePreview();
   if (activeId && store.quizzes[activeId]) store.progress[activeId].finished ? renderResults() : renderQuestion();
   else showLibrary();
 }

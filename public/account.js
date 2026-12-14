@@ -23,15 +23,18 @@ async function api(method, url, body) {
 }
 
 /* ---------------------------- Merge ---------------------------- */
-// Union of quizzes from both sides; deletions win; for progress the most
-// recently updated copy wins. Same inputs give the same result on every device.
+// Union of quizzes from both sides; deletions win; for quiz details and for
+// progress the most recently updated copy wins. Same inputs give the same result on every device.
 function mergeStores(a, b) {
   a = a || emptyStore(); b = b || emptyStore();
   const out = { quizzes: {}, progress: {}, deleted: { ...(a.deleted || {}) } };
   for (const [id, t] of Object.entries(b.deleted || {})) out.deleted[id] = Math.max(out.deleted[id] || 0, t);
   for (const s of [a, b]) {
     for (const [id, q] of Object.entries(s.quizzes || {})) {
-      if (!out.deleted[id] && !out.quizzes[id]) out.quizzes[id] = q;
+      if (out.deleted[id]) continue;
+      // Keep the most recently edited copy (e.g. a rename on another device).
+      const cur = out.quizzes[id];
+      if (!cur || (q.updated || q.created || 0) > (cur.updated || cur.created || 0)) out.quizzes[id] = q;
     }
   }
   for (const id in out.quizzes) {

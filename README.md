@@ -11,6 +11,7 @@ A small multiple-choice practice site. Upload or paste your own questions (plain
 - Keyboard controls: A–D / 1–4 to answer, arrow keys to move
 - Results with a full review, retakes, shuffling, and "practice only the ones I missed"
 - Back up and restore your library and progress as a JSON file
+- Rename quizzes, and share them with a link (up to 300 questions). Whoever opens the link can save their own copy.
 
 ## Question formats
 
@@ -54,6 +55,12 @@ Requires Node 22.13 or newer (it uses the built-in `node:sqlite`, so Express is 
 - Each user's library is a single JSON document with a version number. Clients send the version they last saw; if another device saved first, the server returns 409 with its copy. The client merges the two (quizzes from both sides, deletions win, the most recently updated progress wins) and retries.
 - On first sign-in, quizzes already saved in that browser can be copied into the account.
 
+### Sharing without filling up storage
+
+- **Full links (`#q=…`)** pack the compressed quiz into the URL fragment. Nothing is stored anywhere, and the fragment never reaches a server. These work everywhere, including GitHub Pages.
+- **Short links (`#s=…`)** are available on the Node server when signed in. The id is a hash of the quiz's contents, so sharing the same quiz again stores nothing new. Limits: 300 questions, 256 KB per quiz, 100 shared quizzes per account and 60 shares an hour. Links nobody has opened for 180 days are deleted automatically.
+- Only questions are shared, never progress. Shared data is checked field by field on the server and in the browser before it's used.
+
 ### API
 
 | Method | Path | Body | Notes |
@@ -65,3 +72,5 @@ Requires Node 22.13 or newer (it uses the built-in `node:sqlite`, so Express is 
 | POST | `/api/auth/logout` | `{}` | |
 | GET | `/api/data` | | `{ data, version }` |
 | PUT | `/api/data` | `{ data, baseVersion }` | Returns 409 with the server copy if `baseVersion` is stale. |
+| POST | `/api/shares` | `{ quiz }` | Signed in only. Returns `{ id }` for a short link. |
+| GET | `/api/shares/:id` | | Public. `{ quiz }` |

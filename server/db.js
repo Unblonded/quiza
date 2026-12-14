@@ -32,6 +32,18 @@ export function openDb(dataDir) {
       version    INTEGER NOT NULL,
       updated_at INTEGER NOT NULL
     );
+
+    -- Shared quizzes for short links. id is derived from a hash of the content,
+    -- so sharing the same quiz again reuses the row instead of adding one.
+    CREATE TABLE IF NOT EXISTS shares (
+      id          TEXT PRIMARY KEY,
+      owner_id    INTEGER REFERENCES users(id) ON DELETE CASCADE,
+      data        TEXT NOT NULL,
+      created_at  INTEGER NOT NULL,
+      last_opened INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS shares_owner ON shares(owner_id);
+    CREATE INDEX IF NOT EXISTS shares_last_opened ON shares(last_opened);
   `);
 
   const q = {
@@ -48,6 +60,11 @@ export function openDb(dataDir) {
     updateData: db.prepare(`
       UPDATE user_data SET data = ?, version = version + 1, updated_at = ?
       WHERE user_id = ? AND version = ?`),
+    getShare: db.prepare('SELECT data, last_opened FROM shares WHERE id = ?'),
+    insertShare: db.prepare('INSERT OR IGNORE INTO shares (id, owner_id, data, created_at, last_opened) VALUES (?, ?, ?, ?, ?)'),
+    touchShare: db.prepare('UPDATE shares SET last_opened = ? WHERE id = ?'),
+    countShares: db.prepare('SELECT COUNT(*) AS n FROM shares WHERE owner_id = ?'),
+    purgeShares: db.prepare('DELETE FROM shares WHERE last_opened <= ?'),
   };
 
   return {
@@ -59,6 +76,21 @@ export function openDb(dataDir) {
     userForSession: tokenHash => q.sessionUser.get(tokenHash, Date.now()),
     deleteSession: tokenHash => q.deleteSession.run(tokenHash),
     purgeExpiredSessions: () => q.purgeSessions.run(Date.now()),
+
+    getShare(id) {
+      const row = q.getShare.get(id);
+      if (!row) return null;
+      // Only write when the date has moved on by a day, so popular links don't cause a write per view.
+      if (Date.now() - row.last_opened > 864e5) q.touchShare.run(Date.now(), id);
+      return JSON.parse(row.data);
+    },
+    shareExists: id => !!q.getShare.get(id),
+    countShares: ownerId => q.countShares.get(ownerId).n,
+    createShare(id, ownerId, data) {
+      const now = Date.now();
+      q.insertShare.run(id, ownerId, JSON.stringify(data), now, now);
+    },
+    purgeStaleShares: maxAgeMs => q.purgeShares.run(Date.now() - maxAgeMs),
 
     getData(userId) {
       const row = q.getData.get(userId);

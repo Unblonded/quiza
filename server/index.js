@@ -18,6 +18,16 @@ const COOKIE = 'quiza_sid';
 const SESSION_DAYS = 30;
 const MAX_DATA_BYTES = '5mb';
 
+// Share limits keep the shares table from growing without bound.
+const SHARE = {
+  maxQuestions: 300,
+  maxOptions: 10,
+  maxText: 2000,              // characters per question / option / explanation
+  maxBytes: 256 * 1024,       // per shared quiz
+  maxPerUser: 100,            // distinct shared quizzes per account
+  expireDays: 180,            // links nobody opens for this long are deleted
+};
+
 const db = openDb(DATA_DIR);
 const scrypt = promisify(crypto.scrypt);
 
@@ -110,6 +120,28 @@ function validData(d) {
     && d.progress && typeof d.progress === 'object';
 }
 
+// Rebuild the shared quiz from known fields only, rejecting anything over the limits.
+function cleanSharePayload(p) {
+  const str = (s, max = SHARE.maxText) => typeof s === 'string' && s.length <= max;
+  if (!p || typeof p !== 'object' || p.v !== 1 || !Array.isArray(p.q)) return { error: 'Invalid quiz.' };
+  if (!p.q.length) return { error: 'The quiz has no questions.' };
+  if (p.q.length > SHARE.maxQuestions) return { error: `Shared quizzes can have at most ${SHARE.maxQuestions} questions.` };
+  const q = [];
+  for (const [i, row] of p.q.entries()) {
+    if (!Array.isArray(row)) return { error: `Question ${i + 1} is invalid.` };
+    const [text, options, answer, explanation] = row;
+    if (!str(text) || !text.trim()) return { error: `Question ${i + 1} has no text or is too long.` };
+    if (!Array.isArray(options) || options.length < 2 || options.length > SHARE.maxOptions || !options.every(o => str(o))) {
+      return { error: `Question ${i + 1} needs 2 to ${SHARE.maxOptions} options of up to ${SHARE.maxText} characters.` };
+    }
+    if (!Number.isInteger(answer) || answer < 0 || answer >= options.length) return { error: `Question ${i + 1} has an invalid answer.` };
+    if (explanation !== undefined && explanation !== '' && !str(explanation)) return { error: `Question ${i + 1}'s explanation is too long.` };
+    q.push(explanation ? [text, options, answer, explanation] : [text, options, answer]);
+  }
+  const title = str(p.t, 200) && p.t.trim() ? p.t.trim() : 'Shared quiz';
+  return { quiz: { v: 1, t: title, q } };
+}
+
 /* ---------------------------- App ---------------------------- */
 const app = express();
 app.disable('x-powered-by');
@@ -189,6 +221,35 @@ api.put('/data', requireUser, (req, res) => {
   res.json({ version: result.version });
 });
 
+/* ---------------------------- Shares ---------------------------- */
+const shareLimit = rateLimit({ windowMs: 60 * 60 * 1000, max: 60 });
+
+api.post('/shares', requireUser, shareLimit, (req, res) => {
+  const { quiz, error } = cleanSharePayload(req.body?.quiz);
+  if (error) return res.status(400).json({ error });
+  const json = JSON.stringify(quiz);
+  if (Buffer.byteLength(json) > SHARE.maxBytes) {
+    return res.status(413).json({ error: `This quiz is too large to share as a short link (max ${SHARE.maxBytes / 1024} KB).` });
+  }
+  // Same content gives the same id: re-sharing an identical quiz stores nothing new.
+  const id = crypto.createHash('sha256').update(json).digest('base64url').slice(0, 12);
+  if (!db.shareExists(id)) {
+    if (db.countShares(req.user.id) >= SHARE.maxPerUser) {
+      return res.status(429).json({ error: `You've reached the limit of ${SHARE.maxPerUser} shared quizzes.` });
+    }
+    db.createShare(id, req.user.id, quiz);
+  }
+  res.status(201).json({ id });
+});
+
+api.get('/shares/:id', (req, res) => {
+  if (!/^[A-Za-z0-9_-]{12}$/.test(req.params.id)) return res.status(404).json({ error: 'Not found.' });
+  const quiz = db.getShare(req.params.id);
+  if (!quiz) return res.status(404).json({ error: 'This share link has expired or does not exist.' });
+  res.set('Cache-Control', 'public, max-age=300');
+  res.json({ quiz });
+});
+
 api.use((req, res) => res.status(404).json({ error: 'Not found.' }));
 api.use((err, _req, res, _next) => {
   if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Your library is too large to sync.' });
@@ -201,7 +262,12 @@ app.use('/api', api);
 app.use(express.static(path.join(ROOT, 'public'), { extensions: ['html'] }));
 app.use('/samples', express.static(path.join(ROOT, 'samples')));
 
-setInterval(() => db.purgeExpiredSessions(), 60 * 60 * 1000).unref();
+function housekeeping() {
+  db.purgeExpiredSessions();
+  db.purgeStaleShares(SHARE.expireDays * 864e5);
+}
+housekeeping();
+setInterval(housekeeping, 60 * 60 * 1000).unref();
 
 app.listen(PORT, () => {
   console.log(`Quiza running at http://localhost:${PORT}`);

@@ -327,3 +327,24 @@ dialog.auth input {
 dialog.auth input:focus { border-color: var(--accent); }
 .auth-err { background: var(--bad-soft); color: var(--bad); font-size: 14px; padding: 10px 12px; border-radius: 10px; margin-bottom: 14px; }
 dialog.auth .switch-mode { text-align: center; margin: 16px 0 0; font-size: 14px; color: var(--muted); }
+
+/* ---------- Sharing ---------- */
+.share-link { display: flex; gap: 8px; margin: 4px 0 12px; }
+.share-link input {
+  flex: 1; min-width: 0; font: 13.5px var(--mono); color: var(--ink); background: var(--paper);
+  border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; outline: none;
+}
+.share-link input:focus { border-color: var(--accent); }
+dialog.auth .share-note, .share-note { font-size: 13px; color: var(--muted); margin: 0 0 6px; }
+.share-note.bad { color: var(--bad); }
+.share-view { padding: clamp(24px, 5vw, 40px); }
+.share-view h2 { font-family: var(--serif); font-weight: 500; font-size: clamp(26px, 4vw, 34px); letter-spacing: -.02em; margin: 12px 0 4px; }
+.share-view > p { margin: 0 0 18px; }
+.share-sample { margin: 0 0 24px; padding: 14px 16px 14px 36px; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; display: grid; gap: 6px; font-size: 14.5px; color: var(--ink-2); }
+.share-sample .more { list-style: none; color: var(--muted); margin-left: -20px; }
+
+/* ---------- Rename ---------- */
+button.title.rename { font: 600 15.5px var(--sans); color: var(--ink); background: none; border: 0; padding: 4px 6px; margin-left: -6px; border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+button.title.rename svg { width: 14px; height: 14px; opacity: 0; color: var(--muted); transition: opacity .15s; flex: none; }
+button.title.rename:hover { background: var(--card); }
+button.title.rename:hover svg, button.title.rename:focus-visible svg { opacity: 1; }
