@@ -269,6 +269,14 @@ function housekeeping() {
 housekeeping();
 setInterval(housekeeping, 60 * 60 * 1000).unref();
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`Quiza running at http://localhost:${PORT}`);
 });
+
+// Close the database cleanly on Ctrl+C or when the host stops the process.
+for (const sig of ['SIGINT', 'SIGTERM']) {
+  process.on(sig, () => {
+    server.close(() => { db.close(); process.exit(0); });
+    setTimeout(() => process.exit(0), 3000).unref();
+  });
+}

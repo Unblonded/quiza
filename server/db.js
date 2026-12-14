@@ -3,9 +3,16 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 
+// Strong references to open connections. In some Node releases a prepared
+// statement doesn't keep its DatabaseSync alive, so if nothing else references
+// the connection, garbage collection closes it and every query then fails with
+// "statement has been finalized". Holding it here keeps it open for the process.
+const openConnections = new Set();
+
 export function openDb(dataDir) {
   fs.mkdirSync(dataDir, { recursive: true });
   const db = new DatabaseSync(path.join(dataDir, 'quiza.db'));
+  openConnections.add(db);
   db.exec(`
     PRAGMA journal_mode = WAL;
     PRAGMA foreign_keys = ON;
@@ -68,6 +75,13 @@ export function openDb(dataDir) {
   };
 
   return {
+    connection: db, // also referenced here, for as long as this object lives
+    close() {
+      if (!openConnections.has(db)) return;
+      openConnections.delete(db);
+      db.close();
+    },
+
     createUser(email, pwHash) {
       return Number(q.insertUser.run(email, pwHash, Date.now()).lastInsertRowid);
     },
