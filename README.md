@@ -9,7 +9,7 @@ A small multiple-choice practice site. Upload or paste your own questions (plain
 - Import by dropping files, picking them, using the paste box, or pressing Ctrl+V anywhere on the library page
 - Instant feedback with explanations, or answers revealed at the end
 - Keyboard controls: A–D / 1–4 to answer, arrow keys to move
-- Results with a full review, retakes, shuffling, and "practise only the ones I missed"
+- Results with a full review, retakes, shuffling, and "practice only the ones I missed"
 - Back up and restore your library and progress as a JSON file
 
 ## Question formats

@@ -1,7 +1,7 @@
 {
   "name": "quiza",
   "version": "1.0.0",
-  "description": "Practise your own multiple-choice questions, locally or with an account.",
+  "description": "Practice your own multiple-choice questions, locally or with an account.",
   "type": "module",
   "main": "server/index.js",
   "scripts": {

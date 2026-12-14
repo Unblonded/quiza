@@ -125,7 +125,7 @@ function parseText(text) {
     if (c.options.length < 2) { errors.push(`Line ${c.line}: "${c.q.slice(0, 40)}" has fewer than 2 options.`); return; }
     let answer = c.markedIdx;
     if (c.ansRaw !== null) answer = resolveAnswer(c.ansRaw, c.options, true);
-    if (answer < 0) { errors.push(`Line ${c.line}: "${c.q.slice(0, 40)}" has no recognisable answer.`); return; }
+    if (answer < 0) { errors.push(`Line ${c.line}: "${c.q.slice(0, 40)}" has no recognizable answer.`); return; }
     questions.push({ q: c.q, options: c.options, answer, explanation: c.explanation });
   });
   if (!questions.length) throw new Error('No valid questions found.\n' + (errors.length ? errors.slice(0, 5).join('\n') : 'Each question needs options on their own lines (A) …, B) …) and an Answer: line.'));

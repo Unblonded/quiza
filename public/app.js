@@ -151,9 +151,9 @@ Explanation: One or two sentences on why B is right and why the most tempting wr
 
 RULES
 - Number the questions 1, 2, 3 and so on.
-- Give every question exactly 4 options, labelled A) to D), each on its own line.
+- Give every question exactly 4 options, labeled A) to D), each on its own line.
 - Exactly one option is correct. The Answer line contains only that letter.
-- Spread the correct letters evenly across A, B, C and D. Don't favour one letter.
+- Spread the correct letters evenly across A, B, C and D. Don't favor one letter.
 - Make the wrong options plausible: use common mistakes and misconceptions, not obviously silly answers.
 - Keep the options similar in length and style, so the right one doesn't stand out.
 - Avoid "All of the above", "None of the above" and trick wording.
@@ -212,7 +212,7 @@ function showLibrary(tab) {
   const ids = Object.keys(store.quizzes).sort((a, b) => (store.progress[b]?.updated || 0) - (store.progress[a]?.updated || 0));
   app.innerHTML = `
     <section class="hero">
-      <h1>Practise anything,<br><em>one question</em> at a time.</h1>
+      <h1>Practice anything,<br><em>one question</em> at a time.</h1>
       <p>Bring your own multiple-choice questions as a file or pasted text. Your answers and scores save as you go, so you can stop and pick up later.</p>
     </section>
 
@@ -493,7 +493,7 @@ function renderResults() {
   const id = activeId, quiz = store.quizzes[id], p = store.progress[id], s = stats(id);
   const pct = Math.round(s.correct / s.total * 100);
   const wrong = s.total - s.correct;
-  const verdict = pct === 100 ? 'Perfect score.' : pct >= 80 ? 'Great work.' : pct >= 60 ? 'Solid effort.' : pct >= 40 ? 'Getting there.' : 'Keep practising.';
+  const verdict = pct === 100 ? 'Perfect score.' : pct >= 80 ? 'Great work.' : pct >= 60 ? 'Solid effort.' : pct >= 40 ? 'Getting there.' : 'Keep practicing.';
   const hist = p.attempts.slice(-12);
 
   const items = p.order.map((qi, n) => ({ qi, n, q: quiz.questions[qi], a: p.answers[qi] }))
@@ -519,7 +519,7 @@ function renderResults() {
         <div class="row">
           <button class="btn primary" onclick="restartQuiz(activeId, false)">${I.restart} Retake</button>
           <button class="btn" onclick="restartQuiz(activeId, true)">${I.shuffle} Shuffled</button>
-          ${wrong ? `<button class="btn accent" onclick="restartQuiz(activeId, true, true)">Practise ${wrong} missed</button>` : ''}
+          ${wrong ? `<button class="btn accent" onclick="restartQuiz(activeId, true, true)">Practice ${wrong} missed</button>` : ''}
         </div>
       </div>
     </div>
