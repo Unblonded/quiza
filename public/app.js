@@ -136,33 +136,36 @@ function freshProgress(n, order) {
 }
 
 /* ============================== AI prompt ============================== */
-const AI_PROMPT = `You are an expert teacher writing a multiple-choice practice quiz. Follow these formatting rules exactly, because your reply will be imported by a program.
+const AI_PROMPT = `You are an expert teacher writing a multiple-choice practice quiz. Your reply will be imported by a program, so it must be valid JSON in exactly this shape:
 
-FORMAT
-- First line: # followed by a short quiz title.
-- Then each question as its own block, with ONE blank line between blocks.
-- Each block is laid out exactly like this:
+{
+  "title": "Short quiz title",
+  "questions": [
+    {
+      "question": "Question text goes here?",
+      "options": ["First option", "Second option", "Third option", "Fourth option"],
+      "answer": "B",
+      "explanation": "One or two sentences on why B is right and why the most tempting wrong option is wrong."
+    }
+  ]
+}
 
-1. Question text goes here?
-A) First option
-B) Second option
-C) Third option
-D) Fourth option
-Answer: B
-Explanation: One or two sentences on why B is right and why the most tempting wrong option is wrong.
+JSON RULES
+- Reply with the JSON only: no text before or after it, no markdown, no code fences.
+- Use double quotes for every key and string, and escape any double quotes inside text as \\".
+- No trailing commas and no comments.
+- "options" holds exactly 4 strings, without "A)" or "B." labels in front.
+- "answer" is the letter of the correct option: "A", "B", "C" or "D".
+- Every question has an "explanation".
 
-RULES
-- Number the questions 1, 2, 3 and so on.
-- Give every question exactly 4 options, labeled A) to D), each on its own line.
-- Exactly one option is correct. The Answer line contains only that letter.
+QUIZ RULES
+- Exactly one option is correct.
 - Spread the correct letters evenly across A, B, C and D. Don't favor one letter.
 - Make the wrong options plausible: use common mistakes and misconceptions, not obviously silly answers.
 - Keep the options similar in length and style, so the right one doesn't stand out.
 - Avoid "All of the above", "None of the above" and trick wording.
 - Mix question types: recall facts, understand concepts, apply ideas to short scenarios, and spot errors.
 - Order the questions from easier to harder.
-- Don't put a question or option over several lines.
-- Output only the quiz: no introduction, no closing remarks, no markdown bold, no code blocks.
 
 MY QUIZ
 Topic: [WRITE YOUR TOPIC HERE, e.g. "Year 10 biology: cell structure and transport"]
@@ -261,7 +264,7 @@ Plain text, JSON or CSV all work."></textarea>
     <div class="card aiprompt">
       <p>Copy this prompt into ChatGPT, Claude, Gemini or any other AI chat. Replace the placeholders at the bottom with your topic, then paste the reply into the <a href="#" onclick="switchTab('paste');window.scrollTo({top:0,behavior:'smooth'});return false">Paste text</a> box.</p>
       <div class="prompt-wrap">
-        <pre class="prompt" id="aiPrompt">${esc(AI_PROMPT).replace(/\[[^\]]+\]/g, m => `<mark>${m}</mark>`)}</pre>
+        <pre class="prompt" id="aiPrompt">${esc(AI_PROMPT).replace(/\[[A-Za-z][^\]\n]*\]/g, m => `<mark>${m}</mark>`)}</pre>
         <button class="btn sm copy" id="copyPromptBtn" onclick="copyPrompt()">${I.paste} Copy prompt</button>
       </div>
     </div>

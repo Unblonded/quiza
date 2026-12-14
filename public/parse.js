@@ -27,8 +27,30 @@ function resolveAnswer(ans, options, oneBased = false) {
   return -1;
 }
 
+// JSON.parse, but forgiving of the slips AI chats make: curly "smart" quotes
+// around keys and strings, and trailing commas before } or ].
+function lenientJSON(text) {
+  try { return JSON.parse(text); } catch (first) {
+    const fixed = text
+      .replace(/[\u201C\u201D]/g, '"')
+      .replace(/,(\s*[}\]])/g, '$1');
+    try { return JSON.parse(fixed); } catch (e) {
+      throw new Error('This looks like JSON but has a syntax error: ' + first.message);
+    }
+  }
+}
+
+// If an AI wrapped the JSON in chat ("Here's your quiz: {...} Good luck!"), pull out the JSON part.
+function extractJSON(text) {
+  const start = text.search(/[\[{]/);
+  const end = Math.max(text.lastIndexOf('}'), text.lastIndexOf(']'));
+  if (start < 0 || end <= start) return null;
+  const inner = text.slice(start, end + 1);
+  return /"(questions|question|options)"\s*:/.test(inner) ? inner : null;
+}
+
 function parseJSON(text) {
-  const data = JSON.parse(text);
+  const data = lenientJSON(text);
   let title = null, list = data;
   if (!Array.isArray(data)) {
     title = data.title || data.name || null;
@@ -191,7 +213,9 @@ function parseFile(name, text) {
   // Drop ``` code fences (AI replies often wrap output in them).
   const trimmed = text.replace(/^\uFEFF/, '').replace(/^\s*```[\w-]*\s*$/gm, '').trim();
   if (!trimmed) throw new Error('The file is empty.');
-  if (ext === 'json' || /^[\[{]/.test(trimmed)) return parseJSON(trimmed);
+  if (ext === 'json' || /^[\[{]/.test(trimmed)) return parseJSON(extractJSON(trimmed) || trimmed);
+  const embedded = extractJSON(trimmed);
+  if (embedded) return parseJSON(embedded);
   if (ext === 'csv' || (ext !== 'txt' && looksLikeCSV(trimmed))) return parseCSV(trimmed);
   return parseText(trimmed);
 }
