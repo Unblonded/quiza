@@ -437,6 +437,7 @@ function renderQuestion() {
       <button class="title rename" title="Rename" onclick="renameQuiz(activeId)">${esc(quiz.title)} ${I.pencil}</button>
       <span class="spacer"></span>
       <label class="switch"><input type="checkbox" ${settings.instant ? 'checked' : ''} onchange="settings.instant=this.checked;saveSettings();renderQuestion()"><span class="tr"></span>Instant feedback</label>
+      <label class="switch"><input type="checkbox" ${settings.showPct ? 'checked' : ''} onchange="settings.showPct=this.checked;saveSettings();renderQuestion()"><span class="tr"></span>Show score</label>
       <button class="btn ghost sm icon" title="Shuffle & restart" onclick="if(confirm('Shuffle the questions and start over? Current answers will be cleared.')) restartQuiz(activeId, true)">${I.shuffle}</button>
     </div>
 
@@ -445,7 +446,7 @@ function renderQuestion() {
     <div class="card qcard-main" style="margin-top:16px">
       <div class="eyebrow" style="margin-top:0">
         <span>Question <b>${p.pos + 1}</b> of ${p.order.length}</span>
-        <span>${s.answered} answered${settings.instant && s.answered ? ` · ${s.correct} right` : ''}</span>
+        <span>${s.answered} answered${settings.instant && s.answered ? ` · ${s.correct} right` : ''}${settings.showPct && s.answered ? ` · <b>${Math.round(s.correct / s.answered * 100)}%</b>` : ''}</span>
       </div>
       <div class="qtext">${esc(q.q)}</div>
       <div class="opts ${fresh ? 'anim' : ''}">
