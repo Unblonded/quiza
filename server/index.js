@@ -261,7 +261,7 @@ api.post('/shares/lookup', requireUser, (req, res) => {
 
 // Replace a short link's quiz with an edited version. The link itself stays the same.
 api.put('/shares/:id', requireUser, shareLimit, (req, res) => {
-  if (!SHARE_ID_RE.test(req.params.id)) return res.status(404).json({ error: 'Not found.' });
+  if (!SHARE_ID_RE.test(req.params.id)) return res.status(404).json({ error: 'This share link has expired or does not exist.' });
   const { quiz, error } = cleanSharePayload(req.body?.quiz);
   if (error) return res.status(400).json({ error });
   if (Buffer.byteLength(JSON.stringify(quiz)) > SHARE.maxBytes) {
@@ -276,7 +276,7 @@ api.put('/shares/:id', requireUser, shareLimit, (req, res) => {
 
 // List or unlist a short link in public search. Owner only.
 api.put('/shares/:id/public', requireUser, shareLimit, (req, res) => {
-  if (!SHARE_ID_RE.test(req.params.id)) return res.status(404).json({ error: 'Not found.' });
+  if (!SHARE_ID_RE.test(req.params.id)) return res.status(404).json({ error: 'This share link has expired or does not exist.' });
   const on = req.body?.public === true;
   const row = db.shareRow(req.params.id);
   if (!row) return res.status(404).json({ error: 'This share link has expired or does not exist.' });

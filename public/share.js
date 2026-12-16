@@ -188,6 +188,9 @@ async function ensureShortLink(quiz, previousPayload) {
   if (quiz.shareId) {
     const r = await api('PUT', '/api/shares/' + quiz.shareId, { quiz: payload });
     if (r.ok) { rememberShare(quiz, quiz.shareId, r.data.public); return quiz.shareId; }
+    // A bare "Not found." is the API's unknown-route reply: the server predates editable links.
+    // Keep the link we have rather than treating it as expired and making a new one.
+    if (r.status === 404 && r.data.error === 'Not found.') throw new Error("the server is running an older version of Quiza and needs a restart");
     if (r.status !== 404 && r.status !== 403) throw new Error(r.data.error || 'HTTP ' + r.status);
     rememberShare(quiz, null, false); // expired, or not ours: make a fresh one below
   }
@@ -210,6 +213,7 @@ async function setPublic(quizId, on, input) {
   input.disabled = true;
   try {
     const r = await api('PUT', `/api/shares/${quiz.shareId}/public`, { public: on });
+    if (r.status === 404 && r.data.error === 'Not found.') throw new Error('the server is running an older version of Quiza and needs a restart');
     if (!r.ok) throw new Error(r.data.error || 'HTTP ' + r.status);
     rememberShare(quiz, quiz.shareId, on);
     toast(on ? 'Listed in Discover. Anyone can find it by searching.' : 'Removed from Discover. The link still works.');
