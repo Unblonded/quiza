@@ -11,7 +11,7 @@ const cachedAccount = safeJSON(localStorage.getItem('quiza.account'));
 let storeKey = cachedAccount ? 'quiza.u.' + cachedAccount.id : GUEST_KEY;
 let store = loadStore(storeKey);
 let settings = Object.assign(
-  { instant: true, showPct: false, timer: true, sound: false, theme: 'auto', goal: 20, confetti: true },
+  { instant: true, autoNext: true, showPct: false, timer: true, sound: false, theme: 'auto', goal: 20, confetti: true },
   safeJSON(localStorage.getItem('quiza.settings')));
 
 function loadStore(key) {
@@ -190,6 +190,7 @@ function openSettings() {
     <p class="muted">Saved in this browser.</p>
     <div class="settings">
       ${sw('instant', 'Instant feedback', 'Show the answer as soon as you pick one.')}
+      ${sw('autoNext', 'Skip ahead when right', 'With instant feedback, jump to the next question after a correct answer.')}
       ${sw('showPct', 'Running score', 'Show your percentage while you work.')}
       ${sw('timer', 'Timer', 'Track how long each attempt takes.')}
       ${sw('sound', 'Sounds', 'A soft chime for right and wrong answers.')}
@@ -854,6 +855,7 @@ function renderQuestion() {
       <span class="spacer"></span>
       ${settings.timer ? `<span class="clock">${I.clock}<span id="clock">${fmtTime(elapsedNow())}</span></span>` : ''}
       <label class="switch"><input type="checkbox" ${settings.instant ? 'checked' : ''} onchange="settings.instant=this.checked;saveSettings();renderQuestion()"><span class="tr"></span>Instant feedback</label>
+      ${settings.instant ? `<label class="switch" title="Jump to the next question after a correct answer"><input type="checkbox" ${settings.autoNext ? 'checked' : ''} onchange="settings.autoNext=this.checked;saveSettings()"><span class="tr"></span>Auto-next</label>` : ''}
       <button class="btn ghost sm icon" title="Shuffle & restart" onclick="if(confirm('Shuffle the questions and start over? Current answers will be cleared.')) restartQuiz(activeId, true)">${I.shuffle}</button>
       <button class="btn ghost sm icon" title="Trim questions" onclick="openTrim(activeId)">${I.scissors}</button>
       <button class="btn ghost sm icon" title="Settings" onclick="openSettings()">${I.gear}</button>
@@ -935,6 +937,13 @@ function pick(i) {
     blip(i === q.answer);
     const run = answerStreak(p, quiz);
     if (i === q.answer && [10, 25, 50].includes(run)) toast(`🔥 ${run} in a row!`);
+    // Auto-next: after a right answer, move on once the green has had a moment to show.
+    if (i === q.answer && settings.autoNext && p.pos < p.order.length - 1) {
+      const id = activeId, pos = p.pos;
+      setTimeout(() => {
+        if (activeId === id && store.progress[id]?.pos === pos && !document.querySelector('dialog[open]')) go(1);
+      }, 650);
+    }
   }
   save(); renderQuestion();
 }

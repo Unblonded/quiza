@@ -16,7 +16,7 @@ A small multiple-choice practice site. Upload or paste your own questions (plain
 - Dashboard with a daily goal, day streak, accuracy and a year of activity as a heatmap
 - Search, filter (starred, new, in progress, finished) and sort the library; star favorites to pin them to the top
 - Mix & practice: build a new quiz from random questions across several quizzes, optionally favoring ones you missed
-- During a quiz: a timer, "in a row" streaks, flagging questions for review (<kbd>F</kbd>), and a 50/50 hint (<kbd>H</kbd>)
+- During a quiz: auto-next after a right answer, a timer, "in a row" streaks, flagging questions for review (<kbd>F</kbd>), and a 50/50 hint (<kbd>H</kbd>)
 - Results show time taken, hints used, a "new personal best" badge, a flagged-only review filter and confetti for great scores
 - Light, dark or system theme; optional sounds; a settings panel and a shortcuts sheet (<kbd>?</kbd>)
 - Download any quiz as a text file in the import format
