@@ -66,6 +66,9 @@ const I = {
   dice: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>',
   scissors: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg>',
   more: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>',
+  up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></svg>',
+  down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
+  copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>',
   keyboard: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>',
 };
 
@@ -351,6 +354,7 @@ async function copyPrompt() {
 /* ============================== Library ============================== */
 const app = document.getElementById('app');
 let activeId = null;
+let editingId = null; // quiz open in the editor (edit.js)
 let importTab = 'file';
 
 function stats(id) {
@@ -370,10 +374,11 @@ function headerStats() {
 }
 
 function showLibrary(tab) {
+  stopTimer(); // before clearing activeId, so the time spent is saved to that quiz
   activeId = null;
+  editingId = null;
   if (tab) importTab = tab;
   document.onkeydown = null;
-  stopTimer();
   const ids = Object.keys(store.quizzes);
   const o = overallStats();
   const goalPct = Math.min(100, o.today / settings.goal * 100);
@@ -451,6 +456,8 @@ Plain text, JSON or CSV all work."></textarea>
         Upload or paste some questions above, or <a href="#" onclick="loadSample();return false">try a sample quiz</a>.
       </div>`}
 
+    <div id="discover"></div>
+
     <div class="sec"><h2>Make a quiz with AI</h2></div>
     <div class="card aiprompt">
       <p>Copy this prompt into ChatGPT, Claude, Gemini or any other AI chat. Replace the placeholders at the bottom with your topic, then paste the reply into the <a href="#" onclick="switchTab('paste');window.scrollTo({top:0,behavior:'smooth'});return false">Paste text</a> box.</p>
@@ -526,6 +533,7 @@ Which ocean is the largest?,Atlantic,Pacific,Indian,,B,</pre>
   if (ids.length) renderGrid();
   const heat = app.querySelector('.heat');
   if (heat) heat.scrollLeft = heat.scrollWidth; // on narrow screens, show the most recent weeks
+  if (typeof renderDiscover === 'function') renderDiscover();
   headerStats();
   window.scrollTo(0, 0);
   document.onkeydown = e => {
@@ -618,7 +626,7 @@ function makeMix() {
 /* ============================== Export as text ============================== */
 function quizToText(quiz) {
   return `# ${quiz.title}\n\n` + quiz.questions.map((q, n) =>
-    `${n + 1}. ${q.q}\n${q.options.map((o, i) => `${LETTERS[i]}) ${o}`).join('\n')}\nAnswer: ${LETTERS[q.answer]}${q.explanation ? `\nExplanation: ${q.explanation}` : ''}`
+    `${n + 1}. ${q.q}\n${q.options.map((o, i) => `${LETTERS[i]}) ${o}`).join('\n')}${q.answer >= 0 ? `\nAnswer: ${LETTERS[q.answer]}` : ''}${q.explanation ? `\nExplanation: ${q.explanation}` : ''}`
   ).join('\n\n') + '\n';
 }
 function downloadQuiz(id) {
@@ -655,18 +663,19 @@ function quizCard(id) {
     </div>
     <div class="qcard-mid">
       ${ring(pct, 48, 4.5)}
-      <div class="row" style="gap:6px;flex:1">${status}${aced ? '<span class="tag aced">Aced</span>' : ''}${s.answered && !p.finished ? `<span class="meta">${s.answered}/${s.total} · ${s.correct} right</span>` : ''}</div>
+      <div class="row" style="gap:6px;flex:1">${status}${aced ? '<span class="tag aced">Aced</span>' : ''}${qz.isPublic ? '<span class="tag pub" title="Listed in Discover">Public</span>' : ''}${s.answered && !p.finished ? `<span class="meta">${s.answered}/${s.total} · ${s.correct} right</span>` : ''}</div>
       ${spark.length > 1 ? `<span class="history sm" title="Recent attempts">${spark.map(a => `<i style="height:${Math.max(4, a.pct / 100 * 22)}px" title="${a.pct}%"></i>`).join('')}</span>` : ''}
     </div>
     <div class="foot">
       <button class="btn primary sm" onclick="openQuiz('${id}')">${p.finished ? 'See results' : s.answered ? 'Resume' : 'Start'} ${I.next}</button>
       <span class="spacer"></span>
-      <button class="btn ghost sm icon" title="Trim questions" onclick="openTrim('${id}')">${I.scissors}</button>
+      <button class="btn ghost sm icon" title="Edit questions" onclick="editQuiz('${id}')">${I.pencil}</button>
       <button class="btn ghost sm icon" title="Share" onclick="shareQuiz('${id}')">${I.share}</button>
       <div class="menu-wrap card-menu">
         <button class="btn ghost sm icon" title="More" onclick="event.stopPropagation();toggleCardMenu(this)">${I.more}</button>
         <div class="menu" hidden>
           <button onclick="renameQuiz('${id}')">${I.pencil} Rename</button>
+          <button onclick="openTrim('${id}')">${I.scissors} Trim questions</button>
           <button onclick="downloadQuiz('${id}')">${I.download} Download as text</button>
           <button onclick="restartQuiz('${id}', false)">${I.restart} Start over</button>
           <button class="danger" onclick="deleteQuiz('${id}')">${I.trash} Delete</button>
@@ -859,7 +868,7 @@ function renderQuestion() {
       <label class="switch"><input type="checkbox" ${settings.instant ? 'checked' : ''} onchange="settings.instant=this.checked;saveSettings();renderQuestion()"><span class="tr"></span>Instant feedback</label>
       ${settings.instant ? `<label class="switch" title="Jump to the next question after a correct answer"><input type="checkbox" ${settings.autoNext ? 'checked' : ''} onchange="settings.autoNext=this.checked;saveSettings()"><span class="tr"></span>Auto-next</label>` : ''}
       <button class="btn ghost sm icon" title="Shuffle & restart" onclick="if(confirm('Shuffle the questions and start over? Current answers will be cleared.')) restartQuiz(activeId, true)">${I.shuffle}</button>
-      <button class="btn ghost sm icon" title="Trim questions" onclick="openTrim(activeId)">${I.scissors}</button>
+      <button class="btn ghost sm icon" title="Edit questions" onclick="editQuiz(activeId)">${I.pencil}</button>
       <button class="btn ghost sm icon" title="Settings" onclick="openSettings()">${I.gear}</button>
     </div>
 
@@ -1029,7 +1038,7 @@ function renderResults() {
           <button class="btn" onclick="restartQuiz(activeId, true)">${I.shuffle} Shuffled</button>
           ${wrong ? `<button class="btn accent" onclick="restartQuiz(activeId, true, true)">Practice ${wrong} missed</button>` : ''}
           <button class="btn ghost" onclick="shareQuiz(activeId)">${I.share} Share</button>
-          <button class="btn ghost" onclick="openTrim(activeId)">${I.scissors} Trim</button>
+          <button class="btn ghost" onclick="editQuiz(activeId)">${I.pencil} Edit</button>
         </div>
       </div>
     </div>
@@ -1133,6 +1142,7 @@ document.addEventListener('paste', e => {
 
 // Re-draw whatever screen is showing (used after a sync brings in changes).
 function rerender() {
+  if (editingId) return; // never wipe an open editor; it saves against the latest store
   if (typeof pendingShare !== 'undefined' && pendingShare) return renderSharePreview();
   if (activeId && store.quizzes[activeId]) store.progress[activeId].finished ? renderResults() : renderQuestion();
   else showLibrary();

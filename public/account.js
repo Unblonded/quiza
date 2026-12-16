@@ -276,6 +276,7 @@ async function signOut() {
     renderAccount();
     return;
   }
+  if (typeof renderDiscover === 'function') renderDiscover(); // public search needs the server
 
   const me = await api('GET', '/api/me').catch(() => null);
   const user = me?.data?.user || null;

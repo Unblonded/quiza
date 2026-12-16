@@ -12,6 +12,8 @@ A small multiple-choice practice site. Upload or paste your own questions (plain
 - Results with a full review, retakes, shuffling, and "practice only the ones I missed"
 - Back up and restore your library and progress as a JSON file
 - Rename quizzes, and share them with a link (up to 300 questions). Whoever opens the link can save their own copy.
+- Edit a quiz without losing it: change questions, options, the correct answer and explanations one by one, edit the whole quiz as text, or upload/paste a file to add to it or replace its questions. Progress on unchanged questions is kept, and the quiz's short link updates to the new version.
+- Discover (Node server only): when sharing a short link you can list the quiz publicly, and anyone can search public quizzes by title or question text and save a copy
 - Trim a quiz: tick the questions to remove, or pick the ones you got right, duplicates, or keep the first/random N. Remove them in place (progress is kept) or save a trimmed copy.
 - Dashboard with a daily goal, day streak, accuracy and a year of activity as a heatmap
 - Search, filter (starred, new, in progress, finished) and sort the library; star favorites to pin them to the top
@@ -66,7 +68,8 @@ Requires Node 22.13 or newer (it uses the built-in `node:sqlite`, so Express is 
 ### Sharing without filling up storage
 
 - **Full links (`#q=…`)** pack the compressed quiz into the URL fragment. Nothing is stored anywhere, and the fragment never reaches a server. These work everywhere, including GitHub Pages.
-- **Short links (`#s=…`)** are available on the Node server when signed in. The id is a hash of the quiz's contents, so sharing the same quiz again stores nothing new. Limits: 300 questions, 256 KB per quiz, 100 shared quizzes per account and 60 shares an hour. Links nobody has opened for 180 days are deleted automatically.
+- **Short links (`#s=…`)** are available on the Node server when signed in. The id starts as a hash of the quiz's contents, so sharing the same quiz again stores nothing new. A quiz remembers its short link, and editing the quiz updates what that link shows (only the account that made a link can change it). Full links can't change after they're sent, since the quiz is inside the link.
+- **Public quizzes** are short links their owner has switched on for Discover. They're searchable by title and question text, don't expire while listed, and can be unlisted at any time without breaking the link. Limits: 300 questions, 256 KB per quiz, 100 shared quizzes per account and 60 shares an hour. Links nobody has opened for 180 days are deleted automatically.
 - Only questions are shared, never progress. Shared data is checked field by field on the server and in the browser before it's used.
 
 ### API
@@ -82,3 +85,7 @@ Requires Node 22.13 or newer (it uses the built-in `node:sqlite`, so Express is 
 | PUT | `/api/data` | `{ data, baseVersion }` | Returns 409 with the server copy if `baseVersion` is stale. |
 | POST | `/api/shares` | `{ quiz }` | Signed in only. Returns `{ id }` for a short link. |
 | GET | `/api/shares/:id` | | Public. `{ quiz }` |
+| PUT | `/api/shares/:id` | `{ quiz }` | Owner only. Replaces the quiz behind the link. |
+| POST | `/api/shares/lookup` | `{ quiz }` | Owner only. Finds the link made from this exact content, for quizzes shared before links were remembered. |
+| PUT | `/api/shares/:id/public` | `{ public }` | Owner only. Lists or unlists the quiz in Discover. |
+| GET | `/api/public?q=&sort=recent\|popular&page=` | | Public search. `{ results, more }` |

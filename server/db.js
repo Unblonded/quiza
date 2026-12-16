@@ -53,6 +53,14 @@ export function openDb(dataDir) {
     CREATE INDEX IF NOT EXISTS shares_last_opened ON shares(last_opened);
   `);
 
+  // Public listing (added later, so older databases get the columns here).
+  // published_at is set while a share is listed in public search, NULL otherwise.
+  const shareCols = db.prepare('PRAGMA table_info(shares)').all().map(c => c.name);
+  if (!shareCols.includes('published_at')) db.exec('ALTER TABLE shares ADD COLUMN published_at INTEGER');
+  if (!shareCols.includes('title')) db.exec('ALTER TABLE shares ADD COLUMN title TEXT');
+  if (!shareCols.includes('opens')) db.exec('ALTER TABLE shares ADD COLUMN opens INTEGER NOT NULL DEFAULT 0');
+  db.exec('CREATE INDEX IF NOT EXISTS shares_published ON shares(published_at) WHERE published_at IS NOT NULL');
+
   const q = {
     insertUser: db.prepare('INSERT INTO users (email, pw_hash, created_at) VALUES (?, ?, ?)'),
     userByEmail: db.prepare('SELECT id, email, pw_hash FROM users WHERE email = ?'),
@@ -68,10 +76,23 @@ export function openDb(dataDir) {
       UPDATE user_data SET data = ?, version = version + 1, updated_at = ?
       WHERE user_id = ? AND version = ?`),
     getShare: db.prepare('SELECT data, last_opened FROM shares WHERE id = ?'),
-    insertShare: db.prepare('INSERT OR IGNORE INTO shares (id, owner_id, data, created_at, last_opened) VALUES (?, ?, ?, ?, ?)'),
+    shareRow: db.prepare('SELECT owner_id, data, published_at FROM shares WHERE id = ?'),
+    updateShare: db.prepare('UPDATE shares SET data = ?, title = ?, last_opened = ? WHERE id = ? AND owner_id = ?'),
+    insertShare: db.prepare('INSERT OR IGNORE INTO shares (id, owner_id, data, title, created_at, last_opened) VALUES (?, ?, ?, ?, ?, ?)'),
     touchShare: db.prepare('UPDATE shares SET last_opened = ? WHERE id = ?'),
+    countOpen: db.prepare('UPDATE shares SET opens = opens + 1 WHERE id = ? AND published_at IS NOT NULL'),
+    setPublished: db.prepare('UPDATE shares SET published_at = ?, title = ? WHERE id = ? AND owner_id = ?'),
     countShares: db.prepare('SELECT COUNT(*) AS n FROM shares WHERE owner_id = ?'),
-    purgeShares: db.prepare('DELETE FROM shares WHERE last_opened <= ?'),
+    // Published quizzes don't expire while they're listed.
+    purgeShares: db.prepare('DELETE FROM shares WHERE last_opened <= ? AND published_at IS NULL'),
+    // Search title first, then question text. data is the compact JSON, so a LIKE over it
+    // covers questions and options; ESCAPE lets user text contain % and _ literally.
+    searchPublic: db.prepare(`
+      SELECT id, title, data, published_at, opens FROM shares
+      WHERE published_at IS NOT NULL AND (? = '' OR title LIKE ? ESCAPE '\\' OR data LIKE ? ESCAPE '\\')
+      ORDER BY (? <> '' AND title LIKE ? ESCAPE '\\') DESC,
+               CASE WHEN ? = 'popular' THEN opens ELSE published_at END DESC
+      LIMIT ? OFFSET ?`),
   };
 
   return {
@@ -98,11 +119,22 @@ export function openDb(dataDir) {
       if (Date.now() - row.last_opened > 864e5) q.touchShare.run(Date.now(), id);
       return JSON.parse(row.data);
     },
-    shareExists: id => !!q.getShare.get(id),
+    countOpen: id => q.countOpen.run(id),
+    shareRow: id => q.shareRow.get(id),
+    // Owners can replace a share's content, so an edited quiz keeps its link.
+    updateShare: (id, ownerId, data) => q.updateShare.run(JSON.stringify(data), data.t, Date.now(), id, ownerId).changes === 1,
+    setPublished: (id, ownerId, on, title) => q.setPublished.run(on ? Date.now() : null, title, id, ownerId).changes === 1,
+    searchPublic({ text, sort, limit, offset }) {
+      const like = '%' + text.replace(/[\\%_]/g, c => '\\' + c) + '%';
+      return q.searchPublic.all(text, like, like, text, like, sort, limit, offset).map(r => {
+        const data = JSON.parse(r.data);
+        return { id: r.id, title: r.title || data.t, count: data.q.length, sample: data.q.slice(0, 2).map(x => x[0].slice(0, 120)), published: r.published_at, opens: r.opens };
+      });
+    },
     countShares: ownerId => q.countShares.get(ownerId).n,
     createShare(id, ownerId, data) {
       const now = Date.now();
-      q.insertShare.run(id, ownerId, JSON.stringify(data), now, now);
+      q.insertShare.run(id, ownerId, JSON.stringify(data), data.t, now, now);
     },
     purgeStaleShares: maxAgeMs => q.purgeShares.run(Date.now() - maxAgeMs),
 

@@ -138,12 +138,10 @@ async function shareQuiz(id) {
 
   const payload = toSharePayload(quiz);
   let link, kind, note = '';
-  const canShort = typeof serverAvailable !== 'undefined' && serverAvailable && account;
-  if (canShort) {
+  if (canShortLink()) {
     try {
-      const r = await api('POST', '/api/shares', { quiz: payload });
-      if (!r.ok) throw new Error(r.data.error);
-      link = baseUrl() + '#s=' + r.data.id; kind = 'short';
+      const id = await ensureShortLink(quiz);
+      link = baseUrl() + '#s=' + id; kind = 'short';
     } catch (e) {
       note = `Couldn't make a short link (${esc(e.message || 'server error')}), so here's a full one instead.`;
     }
@@ -151,6 +149,7 @@ async function shareQuiz(id) {
   if (!link) {
     link = baseUrl() + '#q=' + await encodeShare(payload);
     kind = 'full';
+    if (!quiz.sharedFull) { quiz.sharedFull = true; save(); } // so the editor can warn that sent full links won't change
   }
   if (!dlg.open) return;
 
@@ -164,8 +163,63 @@ async function shareQuiz(id) {
       <button class="btn accent" id="shareCopy" onclick="copyShareLink()">${I.paste} Copy</button>
     </div>
     ${note ? `<p class="share-note bad">${note}</p>` : ''}
-    <p class="share-note">${hint}</p>`;
+    <p class="share-note">${hint}</p>
+    ${kind === 'short' ? `<label class="switch row-switch publish-row"><span><b>List in Discover</b><small>Anyone can find this quiz by searching. Edits you save show up there too.</small></span>
+      <input type="checkbox" ${quiz.isPublic ? 'checked' : ''} onchange="setPublic('${id}', this.checked, this)"><span class="tr"></span></label>`
+      : typeof serverAvailable !== 'undefined' && serverAvailable && !account ? '<p class="share-note">Sign in to list quizzes in Discover, the public quiz search.</p>' : ''}`;
   document.getElementById('shareLink').select();
+}
+
+/* ---------------------------- Short links that follow edits ---------------------------- */
+const canShortLink = () => typeof serverAvailable !== 'undefined' && serverAvailable && !!account;
+
+// The quiz remembers its short link (quiz.shareId), so sharing again, or saving an edit,
+// updates that link's content instead of making a new one. Returns the link id.
+async function ensureShortLink(quiz, previousPayload) {
+  const payload = toSharePayload(quiz);
+  if (!quiz.shareId) {
+    // Links made before quizzes remembered them: find one by the content it was made from.
+    for (const p of [previousPayload, payload]) {
+      if (!p) continue;
+      const r = await api('POST', '/api/shares/lookup', { quiz: p });
+      if (r.ok) { rememberShare(quiz, r.data.id, r.data.public); break; }
+    }
+  }
+  if (quiz.shareId) {
+    const r = await api('PUT', '/api/shares/' + quiz.shareId, { quiz: payload });
+    if (r.ok) { rememberShare(quiz, quiz.shareId, r.data.public); return quiz.shareId; }
+    if (r.status !== 404 && r.status !== 403) throw new Error(r.data.error || 'HTTP ' + r.status);
+    rememberShare(quiz, null, false); // expired, or not ours: make a fresh one below
+  }
+  const r = await api('POST', '/api/shares', { quiz: payload });
+  if (!r.ok) throw new Error(r.data.error);
+  rememberShare(quiz, r.data.id, false);
+  return r.data.id;
+}
+
+function rememberShare(quiz, id, isPublic) {
+  if (quiz.shareId === (id || undefined) && !!quiz.isPublic === !!isPublic) return;
+  if (id) quiz.shareId = id; else delete quiz.shareId;
+  if (isPublic) quiz.isPublic = true; else delete quiz.isPublic;
+  quiz.updated = Date.now();
+  save();
+}
+
+async function setPublic(quizId, on, input) {
+  const quiz = store.quizzes[quizId];
+  input.disabled = true;
+  try {
+    const r = await api('PUT', `/api/shares/${quiz.shareId}/public`, { public: on });
+    if (!r.ok) throw new Error(r.data.error || 'HTTP ' + r.status);
+    rememberShare(quiz, quiz.shareId, on);
+    toast(on ? 'Listed in Discover. Anyone can find it by searching.' : 'Removed from Discover. The link still works.');
+    if (!activeId && !editingId) renderGrid();
+  } catch (e) {
+    input.checked = !on;
+    toast("Couldn't change that: " + e.message, true);
+  } finally {
+    input.disabled = false;
+  }
 }
 
 async function copyShareLink() {
@@ -179,6 +233,7 @@ async function copyShareLink() {
 
 /* ---------------------------- Opening a link ---------------------------- */
 let pendingShare = null;
+let openedFromDiscover = false; // counts the open toward the quiz's popularity in Discover
 
 async function openShareFromHash() {
   const m = location.hash.match(/^#([qs])=([A-Za-z0-9_-]+)$/);
@@ -189,7 +244,8 @@ async function openShareFromHash() {
   try {
     let quiz, key;
     if (m[1] === 's') {
-      const res = await fetch('/api/shares/' + m[2]).catch(() => null);
+      const res = await fetch('/api/shares/' + m[2] + (openedFromDiscover ? '?from=discover' : '')).catch(() => null);
+      openedFromDiscover = false;
       if (!res || res.status === 404) throw new Error(res ? 'This share link has expired or doesn\'t exist.' : 'Short links only work on the Quiza server.');
       if (!res.ok) throw new Error('Couldn\'t load the shared quiz. Try again later.');
       quiz = fromSharePayload((await res.json()).quiz);

@@ -120,6 +120,9 @@ function validData(d) {
     && d.progress && typeof d.progress === 'object';
 }
 
+const SHARE_ID_RE = /^[A-Za-z0-9_-]{12}$/;
+const contentId = json => crypto.createHash('sha256').update(json).digest('base64url').slice(0, 12);
+
 // Rebuild the shared quiz from known fields only, rejecting anything over the limits.
 function cleanSharePayload(p) {
   const str = (s, max = SHARE.maxText) => typeof s === 'string' && s.length <= max;
@@ -231,22 +234,75 @@ api.post('/shares', requireUser, shareLimit, (req, res) => {
   if (Buffer.byteLength(json) > SHARE.maxBytes) {
     return res.status(413).json({ error: `This quiz is too large to share as a short link (max ${SHARE.maxBytes / 1024} KB).` });
   }
-  // Same content gives the same id: re-sharing an identical quiz stores nothing new.
-  const id = crypto.createHash('sha256').update(json).digest('base64url').slice(0, 12);
-  if (!db.shareExists(id)) {
-    if (db.countShares(req.user.id) >= SHARE.maxPerUser) {
-      return res.status(429).json({ error: `You've reached the limit of ${SHARE.maxPerUser} shared quizzes.` });
-    }
-    db.createShare(id, req.user.id, quiz);
+  // Same content from the same owner gives the same id: re-sharing an identical quiz stores nothing new.
+  // Owners can edit a share in place, so a row with this hash that belongs to someone else, or
+  // whose content has since been edited, isn't reused; the new share gets a random id instead.
+  let id = contentId(json);
+  const row = db.shareRow(id);
+  if (row && row.owner_id === req.user.id && row.data === json) return res.status(201).json({ id });
+  if (row) id = crypto.randomBytes(9).toString('base64url');
+  if (db.countShares(req.user.id) >= SHARE.maxPerUser) {
+    return res.status(429).json({ error: `You've reached the limit of ${SHARE.maxPerUser} shared quizzes.` });
   }
+  db.createShare(id, req.user.id, quiz);
   res.status(201).json({ id });
 });
 
+// Find the short link the user already made for this exact content (links made before
+// edits were possible weren't recorded on the quiz). 404 if there isn't one of theirs.
+api.post('/shares/lookup', requireUser, (req, res) => {
+  const { quiz, error } = cleanSharePayload(req.body?.quiz);
+  if (error) return res.status(400).json({ error });
+  const id = contentId(JSON.stringify(quiz));
+  const row = db.shareRow(id);
+  if (!row || row.owner_id !== req.user.id) return res.status(404).json({ error: 'Not found.' });
+  res.json({ id, public: row.published_at != null });
+});
+
+// Replace a short link's quiz with an edited version. The link itself stays the same.
+api.put('/shares/:id', requireUser, shareLimit, (req, res) => {
+  if (!SHARE_ID_RE.test(req.params.id)) return res.status(404).json({ error: 'Not found.' });
+  const { quiz, error } = cleanSharePayload(req.body?.quiz);
+  if (error) return res.status(400).json({ error });
+  if (Buffer.byteLength(JSON.stringify(quiz)) > SHARE.maxBytes) {
+    return res.status(413).json({ error: `This quiz is too large to share as a short link (max ${SHARE.maxBytes / 1024} KB).` });
+  }
+  const row = db.shareRow(req.params.id);
+  if (!row) return res.status(404).json({ error: 'This share link has expired or does not exist.' });
+  if (row.owner_id !== req.user.id) return res.status(403).json({ error: 'You can only update links you created.' });
+  db.updateShare(req.params.id, req.user.id, quiz);
+  res.json({ id: req.params.id, public: row.published_at != null });
+});
+
+// List or unlist a short link in public search. Owner only.
+api.put('/shares/:id/public', requireUser, shareLimit, (req, res) => {
+  if (!SHARE_ID_RE.test(req.params.id)) return res.status(404).json({ error: 'Not found.' });
+  const on = req.body?.public === true;
+  const row = db.shareRow(req.params.id);
+  if (!row) return res.status(404).json({ error: 'This share link has expired or does not exist.' });
+  if (row.owner_id !== req.user.id) return res.status(403).json({ error: 'You can only publish quizzes you shared.' });
+  db.setPublished(req.params.id, req.user.id, on, JSON.parse(row.data).t);
+  res.json({ id: req.params.id, public: on });
+});
+
+// Public quiz search. Anyone can browse; results link to the normal share preview.
+const searchLimit = rateLimit({ windowMs: 60 * 1000, max: 60 });
+api.get('/public', searchLimit, (req, res) => {
+  const text = String(req.query.q || '').trim().slice(0, 100);
+  const sort = req.query.sort === 'popular' ? 'popular' : 'recent';
+  const page = Math.max(0, Math.min(50, parseInt(req.query.page, 10) || 0));
+  const PER = 24;
+  const rows = db.searchPublic({ text, sort, limit: PER + 1, offset: page * PER });
+  res.set('Cache-Control', 'public, max-age=30');
+  res.json({ results: rows.slice(0, PER), more: rows.length > PER });
+});
+
 api.get('/shares/:id', (req, res) => {
-  if (!/^[A-Za-z0-9_-]{12}$/.test(req.params.id)) return res.status(404).json({ error: 'Not found.' });
+  if (!SHARE_ID_RE.test(req.params.id)) return res.status(404).json({ error: 'Not found.' });
   const quiz = db.getShare(req.params.id);
   if (!quiz) return res.status(404).json({ error: 'This share link has expired or does not exist.' });
-  res.set('Cache-Control', 'public, max-age=300');
+  if (req.query.from === 'discover') db.countOpen(req.params.id); // popularity for public search
+  res.set('Cache-Control', 'public, max-age=30'); // short, so edits show up quickly
   res.json({ quiz });
 });
 
