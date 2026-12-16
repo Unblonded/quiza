@@ -27,8 +27,10 @@ async function api(method, url, body) {
 // progress the most recently updated copy wins. Same inputs give the same result on every device.
 function mergeStores(a, b) {
   a = a || emptyStore(); b = b || emptyStore();
-  const out = { quizzes: {}, progress: {}, deleted: { ...(a.deleted || {}) } };
+  const out = { quizzes: {}, progress: {}, deleted: { ...(a.deleted || {}) }, activity: { ...(a.activity || {}) } };
   for (const [id, t] of Object.entries(b.deleted || {})) out.deleted[id] = Math.max(out.deleted[id] || 0, t);
+  // Daily answer counts: the higher count for each day wins.
+  for (const [d, n] of Object.entries(b.activity || {})) out.activity[d] = Math.max(out.activity[d] || 0, n);
   for (const s of [a, b]) {
     for (const [id, q] of Object.entries(s.quizzes || {})) {
       if (out.deleted[id]) continue;
