@@ -320,6 +320,8 @@ QUIZ RULES
 - Spread the correct letters evenly across A, B, C and D. Don't favor one letter.
 - Make the wrong options plausible: use common mistakes and misconceptions, not obviously silly answers.
 - Keep the options similar in length and style, so the right one doesn't stand out.
+- The correct answer must NOT usually be the longest or most detailed option. AI-written quizzes often make it so, which gives the answer away. Across the quiz, the correct option should be the longest no more often than any other option. Often make a wrong option the longest, or make the correct one short and plain.
+- Before replying, check each question: if the correct option is clearly the longest or the most precisely worded, rewrite the options to fix it.
 - Avoid "All of the above", "None of the above" and trick wording.
 - Mix question types: recall facts, understand concepts, apply ideas to short scenarios, and spot errors.
 - Order the questions from easier to harder.
